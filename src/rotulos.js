@@ -52,6 +52,8 @@ export const ACAO_LOG = {
   change_role: "Troca de papel",
   invite: "Convite",
   invite_accept: "Aceite de convite",
+  password_reset_link: "Link de nova senha",
+  password_reset: "Nova senha definida",
   inspection: "Inspeção",
   sync: "Sincronização",
 };

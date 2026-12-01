@@ -50,6 +50,18 @@ test("aceite de convite salva tokens e só manda matrícula se houver", async ()
   assert.equal(s.atual.access_token, "a2");
 });
 
+test("redefinir senha manda token e senha sem Bearer e salva a sessão", async () => {
+  const s = sessaoFalsa(tokens(9));
+  const f = fetchRoteiro([resp(200, tokens(3))]);
+  const api = criarClienteApi({ baseUrl: "http://x", sessao: s, fetchImpl: f });
+  const u = await api.redefinirSenha("tok.en.x", "Senha-nova-456");
+  assert.equal(u.name, "Ana");
+  assert.equal(f.chamadas[0].url, "http://x/auth/senha/redefinir");
+  assert.deepEqual(JSON.parse(f.chamadas[0].body), { token: "tok.en.x", password: "Senha-nova-456" });
+  assert.equal(f.chamadas[0].headers.Authorization, undefined);
+  assert.equal(s.atual.access_token, "a3");
+});
+
 test("login errado vira ErroApi e não perde sessão", async () => {
   const s = sessaoFalsa();
   let perdeu = 0;

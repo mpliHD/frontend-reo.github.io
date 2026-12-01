@@ -1,12 +1,13 @@
 // USUÁRIOS & PERMISSÕES — com a API
 // - Supervisor: só consulta (GET /usuarios).
 // - Admin: também cria (POST /usuarios), troca papel (PATCH /usuarios/{id}/papel)
-//   e convida (POST /usuarios/convite).
+//   convida (POST /usuarios/convite) e gera link de nova senha para quem
+//   esqueceu (POST /usuarios/{id}/redefinir-senha).
 // O convite: a API gera o token e o link (a base vem de INVITE_BASE_URL no
 // .env da API) e NÃO envia e-mail; o site abre o e-mail do usuário com esse
 // link. TODO(decidir): provedor de e-mail real (CONTEXTO.md).
 import { useMemo, useState } from "react";
-import { Link2, Loader2, Mail, Plus, Search, Send, ShieldAlert, Users, X } from "lucide-react";
+import { KeyRound, Link2, Loader2, Mail, Plus, Search, Send, ShieldAlert, Users, X } from "lucide-react";
 import { api } from "../api/index.js";
 import { PAPEIS, rotuloPapel } from "../papeis.js";
 import { data } from "../rotulos.js";
@@ -167,7 +168,37 @@ export function UsuariosApi({ usuario, onLog }) {
   const q = useAtrasado(busca.trim());
   const [recarga, setRecarga] = useState(0);
   const [erroPapel, setErroPapel] = useState("");
+  const [linksSenha, setLinksSenha] = useState([]); // links de nova senha gerados nesta sessão
+  const [gerandoPara, setGerandoPara] = useState(null);
+  const [copiado, setCopiado] = useState(null);
   const consulta = useMemo(() => ({ role: papel, q }), [papel, q]);
+
+  // Esqueci minha senha (mediado pelo admin): a API gera o link de uso único e o
+  // site abre o e-mail do admin já endereçado à pessoa.
+  async function gerarLinkSenha(u) {
+    setErroPapel("");
+    setGerandoPara(u.id);
+    try {
+      const r = await api.post(`/usuarios/${u.id}/redefinir-senha`);
+      const assunto = encodeURIComponent("Nova senha — CPTM · Monitoramento Logístico de Armazém");
+      const corpo = encodeURIComponent(
+        `Olá, ${r.name}!\n\nRecebemos o pedido de uma nova senha para o sistema de Monitoramento Logístico de Armazém da CPTM.\n\nCrie a nova senha pelo link abaixo (válido até ${new Date(r.expires_at).toLocaleString("pt-BR")}, uma única vez):\n${r.link}\n\nSe você não pediu uma nova senha, avise o administrador.`,
+      );
+      window.open(`mailto:${r.email}?subject=${assunto}&body=${corpo}`, "_self");
+      setLinksSenha((l) => [{ ...r, quando: new Date() }, ...l.filter((x) => x.user_id !== r.user_id)]);
+      onLog?.(`Link de nova senha gerado para ${r.email}`);
+    } catch (e) {
+      setErroPapel(e.code === "user_inactive" ? "Usuário desativado: reative antes de gerar o link." : mensagemEscrita(e));
+    } finally {
+      setGerandoPara(null);
+    }
+  }
+
+  function copiar(link) {
+    navigator.clipboard?.writeText(link).catch(() => {});
+    setCopiado(link);
+    setTimeout(() => setCopiado(null), 1500);
+  }
 
   async function mudarPapel(u, novo) {
     setErroPapel("");
@@ -201,6 +232,25 @@ export function UsuariosApi({ usuario, onLog }) {
     },
     { key: "ativo", label: "Ativo", valor: (u) => (u.active ? "Sim" : "Não"), largura: 8 },
     { key: "criado", label: "Criado em", valor: (u) => data(u.created_at), formato: "dataHora", largura: 18 },
+    ...(ehAdmin
+      ? [{
+          key: "senha", label: "Senha", valor: () => "", soTela: true,
+          render: (u) => (
+            <button
+              onClick={() => gerarLinkSenha(u)}
+              disabled={!u.active || gerandoPara === u.id}
+              title={u.active ? "Gerar link de nova senha e abrir o e-mail" : "Usuário desativado"}
+              style={{
+                background: "none", border: `1px solid ${COLOR.line}`, borderRadius: 4, padding: "3px 8px", fontSize: 11,
+                cursor: u.active ? "pointer" : "not-allowed", color: COLOR.textDim, display: "inline-flex", alignItems: "center", gap: 4,
+                opacity: u.active ? 1 : 0.5, fontFamily: FONT_BODY,
+              }}
+            >
+              {gerandoPara === u.id ? <Loader2 size={11} className="spin" /> : <KeyRound size={11} />} Link de nova senha
+            </button>
+          ),
+        }]
+      : []),
   ];
 
   return (
@@ -215,6 +265,23 @@ export function UsuariosApi({ usuario, onLog }) {
           sub={ehAdmin ? "Troque o papel direto na tabela; vale na próxima requisição da pessoa" : "Somente leitura: só o admin cria usuários e troca papéis"}
         />
         {erroPapel && <div role="alert" style={{ color: COLOR.red, fontSize: 12, margin: "0 0 10px 23px" }}>{erroPapel}</div>}
+        {linksSenha.length > 0 && (
+          <Panel accent={COLOR.blue} style={{ marginBottom: 12 }}>
+            <div style={{ fontSize: 12.5, color: COLOR.textDim, marginBottom: 8 }}>
+              Links de nova senha gerados agora. Seu programa de e-mail abriu com a mensagem pronta; se não abrir, copie o link e envie você mesmo.
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {linksSenha.map((l) => (
+                <div key={l.user_id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 10px", background: COLOR.panelAlt, borderRadius: 4, border: `1px solid ${COLOR.line}`, flexWrap: "wrap" }}>
+                  <div style={{ fontSize: 12.5 }}>{l.name} <span style={{ color: COLOR.textFaint }}>· {l.email} · válido até {new Date(l.expires_at).toLocaleString("pt-BR")}</span></div>
+                  <button onClick={() => copiar(l.link)} style={{ background: "none", border: `1px solid ${COLOR.line}`, borderRadius: 4, padding: "4px 8px", cursor: "pointer", color: COLOR.textDim, display: "flex", alignItems: "center", gap: 4, fontSize: 11, fontFamily: FONT_BODY }}>
+                    <Link2 size={12} /> {copiado === l.link ? "copiado" : "copiar link"}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </Panel>
+        )}
         <TabelaApi
           caminho="/usuarios"
           consulta={consulta}
