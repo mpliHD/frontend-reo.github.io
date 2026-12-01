@@ -151,6 +151,16 @@ export function criarClienteApi({ baseUrl, sessao, fetchImpl = (...a) => fetch(.
       return tokens.user;
     },
 
+    // Nova senha pelo link que o admin gerou: troca a senha e já entra.
+    async redefinirSenha(token, senha) {
+      const tokens = await enviar("POST", "/auth/senha/redefinir", {
+        corpo: { token, password: senha },
+        autenticar: false,
+      });
+      sessao.salvar(tokens);
+      return tokens.user;
+    },
+
     // A API não tem rota de logout: os tokens expiram sozinhos, basta esquecê-los.
     sair() {
       sessao.limpar();

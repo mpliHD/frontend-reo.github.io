@@ -36,7 +36,8 @@ import { InspecoesApi } from "./telas/InspecoesApi.jsx";
 import { EspeciesApi } from "./telas/EspeciesApi.jsx";
 import { LocaisApi } from "./telas/LocaisApi.jsx";
 import { AceiteConvite } from "./telas/AceiteConvite.jsx";
-import { tokenDoHash } from "./convite.js";
+import { RedefinirSenha } from "./telas/RedefinirSenha.jsx";
+import { rotaDoHash } from "./convite.js";
 
 // APIS pra INTEGRAÇÃO
 // Guarda a URL base e a chave de API num Context do React, em vez de cada
@@ -111,6 +112,7 @@ function LoginScreen({ online, onSuccess, aviso }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [entrando, setEntrando] = useState(false);
+  const [ajudaSenha, setAjudaSenha] = useState(false); // painel do "Esqueci minha senha"
   const [tipIndex, setTipIndex] = useState(0);
   const width = useViewport();
   // Condição: só mostra o painel visual vermelho (com as dicas) se a tela
@@ -268,6 +270,25 @@ function LoginScreen({ online, onSuccess, aviso }) {
                   <Btn onClick={submitCreds} full>
                     {entrando ? <><Loader2 size={15} className="spin" />Entrando…</> : <>Entrar<ChevronRight size={15} /></>}
                   </Btn>
+                  {/* Esqueci minha senha: sem provedor de e-mail, quem gera o link de
+                      nova senha é o admin (Usuários & Permissões). Aqui só orientamos. */}
+                  <button
+                    type="button"
+                    onClick={() => setAjudaSenha((v) => !v)}
+                    aria-expanded={ajudaSenha}
+                    style={{ alignSelf: "center", background: "none", border: "none", color: COLOR.blue, cursor: "pointer", fontSize: 13, fontFamily: FONT_BODY, padding: 4 }}
+                  >
+                    Esqueci minha senha
+                  </button>
+                  {ajudaSenha && (
+                    <div role="status" style={{ background: COLOR.blueTint, border: `1px solid ${COLOR.line}`, borderRadius: 4, padding: "10px 12px", fontSize: 12.5, lineHeight: 1.55, color: COLOR.text }}>
+                      {MODO_DEMO ? (
+                        <>No modo demonstração não há troca de senha: use <b>{LOGIN_DEMO.usuario} / {LOGIN_DEMO.senha}</b>.</>
+                      ) : (
+                        <>Peça ao <b>administrador do sistema</b> um link para criar uma nova senha. Ele chega no seu e-mail, vale por 24 horas e pode ser usado uma vez.</>
+                      )}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div onKeyDown={(e) => e.key === "Enter" && submitMfa(e)} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -972,12 +993,15 @@ function VisaoDormentes({ visao, onLog }) {
 // enquanto screen === "login", mostra só a tela de login (SIMPLES MAS FUNCIONA); depois que o
 // login dá certo, mostra o layout com menu lateral + conteúdo da aba ativa.
 export default function App() {
-  // Link de convite (#/convite/<token>) abre a tela de aceite antes de tudo.
-  const [tokenConvite] = useState(() => tokenDoHash(typeof window !== "undefined" ? window.location.hash : ""));
+  // Links de convite (#/convite/<token>) e de nova senha (#/redefinir-senha/<token>)
+  // abrem a tela própria antes de tudo.
+  const [rotaInicial] = useState(() => rotaDoHash(typeof window !== "undefined" ? window.location.hash : ""));
+  const tokenConvite = rotaInicial?.tipo === "convite" ? rotaInicial.token : null;
+  const tokenNovaSenha = rotaInicial?.tipo === "redefinir-senha" ? rotaInicial.token : null;
   // Condição: com API e tokens guardados (ex.: depois de um F5), começa em
   // "carregando" e confirma a sessão em GET /auth/me; senão vai direto ao login.
   const [screen, setScreen] = useState(
-    tokenConvite ? "convite" : !MODO_DEMO && api.estaLogado() ? "carregando" : "login",
+    tokenConvite ? "convite" : tokenNovaSenha ? "redefinir-senha" : !MODO_DEMO && api.estaLogado() ? "carregando" : "login",
   );
   const [usuario, setUsuario] = useState(null); // { id, nome, matricula, email, papel }
   const [avisoLogin, setAvisoLogin] = useState("");
@@ -997,7 +1021,7 @@ export default function App() {
       setScreen("login");
       setAvisoLogin("Sua sessão expirou. Entre novamente.");
     });
-    if (api.estaLogado() && !tokenConvite) {
+    if (api.estaLogado() && !rotaInicial) {
       api.get("/auth/me")
         .then((u) => { setUsuario(usuarioDaApi(u)); setScreen("app"); })
         .catch((erro) => {
@@ -1120,6 +1144,15 @@ export default function App() {
   // Sai do link de convite: limpa o #/convite/... para um F5 não voltar a ele.
   function sairDoConvite() {
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }
+  if (screen === "redefinir-senha") {
+    return (
+      <RedefinirSenha
+        token={tokenNovaSenha}
+        onConcluido={(u) => { sairDoConvite(); handleLoginSuccess(u); }}
+        onIrParaLogin={() => { sairDoConvite(); setScreen("login"); }}
+      />
+    );
   }
   if (screen === "convite") {
     return (

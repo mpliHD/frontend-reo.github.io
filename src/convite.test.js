@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lerConvite, tokenDoHash } from "./convite.js";
+import { lerConvite, lerToken, rotaDoHash, tokenDoHash } from "./convite.js";
 
 // Monta um JWT de mentira (assinatura não importa: o site não confere).
 function jwt(payload) {
@@ -27,4 +27,18 @@ test("lê nome com acento, e-mail, papel, matrícula e validade", () => {
 test("token malformado vira null", () => {
   assert.equal(lerConvite("nao-e-jwt"), null);
   assert.equal(lerConvite("a.%%%.c"), null);
+});
+
+test("rota do hash: convite e nova senha", () => {
+  assert.deepEqual(rotaDoHash("#/redefinir-senha/a.b.c"), { tipo: "redefinir-senha", token: "a.b.c" });
+  assert.deepEqual(rotaDoHash("#/convite/a.b.c"), { tipo: "convite", token: "a.b.c" });
+  assert.equal(rotaDoHash("#/outra/a.b.c"), null);
+  assert.equal(tokenDoHash("#/redefinir-senha/a.b.c"), null); // não confunde com convite
+});
+
+test("lerToken traz tipo e validade", () => {
+  const t = lerToken(jwt({ sub: "id", type: "password_reset", exp: 1793000000 }));
+  assert.equal(t.tipo, "password_reset");
+  assert.equal(t.expiraEm.getTime(), 1793000000 * 1000);
+  assert.equal(lerToken("lixo"), null);
 });
